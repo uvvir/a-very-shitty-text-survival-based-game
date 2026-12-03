@@ -325,6 +325,9 @@ fn main() {
         .expect("Failed to process the clear command");
 
     loop {
+        if plr.is_dead() {
+            break;
+        }
         println!(
             "Player Information: \nHealth: {}, Hunger: {}, State: {}, Body Temperature: {}, Coins: {}",
             plr.health, plr.hunger, plr.state, plr.temperature, plr.coins
@@ -417,6 +420,9 @@ fn main() {
             }
             Commands::Walk => {
                 plr.walk();
+                for _ in 1..7 {
+                    simulate(&mut plr);
+                }
             }
             Commands::Unknown => println!("Unknown Command"),
         }
