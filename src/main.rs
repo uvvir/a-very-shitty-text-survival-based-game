@@ -96,6 +96,13 @@ fn parse_commands(input: &str) -> Commands {
     }
 }
 
+//fn parse_items(input: &str) -> Item {
+//    match input {
+//        "wood" => Item::Wood,
+//        "food" => Item::Food,
+//    }
+//}
+
 fn find_recipe(name: &str) -> Option<&'static Recipe> {
     for recipe in RECIPES.iter() {
         if name == recipe.recipe {
@@ -106,20 +113,24 @@ fn find_recipe(name: &str) -> Option<&'static Recipe> {
 }
 
 impl Village {
-    fn new(n: &str) -> Option<Village> {
-        if n.is_empty() {
-            println!("You have to pass a name first.");
-            return None;
-        }
+    fn new(n: &str) -> Village {
         let mut v = Village {
             name: n.to_string(),
             offers: Vec::new(),
-        }
+        };
 
-        v.offers.push(Offers { item: Item::Food, buy_price: 3, sell_price: 1 });
-        v.offers.push(Offers { item: Item::Wood, buy_price: 2, sell_price: 1 });
+        v.offers.push(Offers {
+            item: Item::Food,
+            buy_price: 3,
+            sell_price: 1,
+        });
+        v.offers.push(Offers {
+            item: Item::Wood,
+            buy_price: 2,
+            sell_price: 1,
+        });
 
-        return Some(v);
+        return v;
     }
 }
 
@@ -197,6 +208,24 @@ impl Player {
             self.health = (self.health + amount).clamp(0, 100);
         } else {
             println!("You do not have food or not hungry or you are asking for too much..");
+        }
+    }
+
+    fn walk(&mut self) {
+        if self.is_dead() {
+            return;
+        }
+
+        let mut rng = rand::rng();
+        let village_names = ["Threlkeld", "Kamouraska", "Elinmylly", "Rotherhithe"];
+        if rng.random_range(1..=10) <= 2 {
+            let r1 = rng.random_range(0..village_names.len());
+
+            self.village = Some(Village::new(village_names[r1]));
+            println!("You found a village called: {}.", village_names[r1]);
+        } else {
+            println!("You find nothing.");
+            self.village = None;
         }
     }
 
@@ -300,6 +329,17 @@ fn main() {
             "Player Information: \nHealth: {}, Hunger: {}, State: {}, Body Temperature: {}, Coins: {}",
             plr.health, plr.hunger, plr.state, plr.temperature, plr.coins
         );
+
+        match &plr.village {
+            Some(v) => {
+                println!(
+                    "You are currently staying at the village called: {}",
+                    v.name
+                );
+            }
+            None => {}
+        }
+
         println!(
             "Amount of resources you have - Wood: {}, Food: {}",
             plr.inventory.wood, plr.inventory.food
@@ -375,7 +415,9 @@ fn main() {
                     }
                 }
             }
-            Commands::Walk => {}
+            Commands::Walk => {
+                plr.walk();
+            }
             Commands::Unknown => println!("Unknown Command"),
         }
     }
