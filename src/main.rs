@@ -1,0 +1,364 @@
+use rand::RngExt;
+use std::io;
+use std::process::Command;
+use std::sync::Mutex;
+
+struct Time {
+    day: i32,
+    hour: i32,
+}
+
+static GAME_TIME: Mutex<Time> = Mutex::new(Time { day: 0, hour: 0 });
+
+struct GInventory {
+    wood: i32,
+    food: i32,
+}
+
+struct Player {
+    health: i32,
+    hunger: i32,
+    temperature: i32,
+    state: String,
+    inventory: GInventory,
+    nearby: Vec<Recipe>,
+    coins: i32,
+    village: Option<Village>,
+}
+
+enum Item {
+    Wood,
+    Food,
+}
+
+struct Offers {
+    item: Item,
+    buy_price: i32,
+    sell_price: i32,
+}
+
+struct Village {
+    name: String,
+    offers: Vec<Offers>,
+}
+
+struct Recipe {
+    recipe: &'static str,
+    wood: i32,
+    durability: i32,
+}
+
+static RECIPES: [Recipe; 3] = [
+    Recipe {
+        recipe: "campfire",
+        wood: 30,
+        durability: 8,
+    },
+    Recipe {
+        recipe: "house",
+        wood: 150,
+        durability: 500,
+    },
+    Recipe {
+        recipe: "bed",
+        wood: 50,
+        durability: 200,
+    },
+];
+
+enum Commands {
+    Help,
+    Quit,
+    Wait,
+    Inventory,
+    Forage,
+    Eat,
+    Gather,
+    Build,
+    Nearby,
+    Walk,
+    Unknown,
+}
+
+fn parse_commands(input: &str) -> Commands {
+    match input {
+        "help" => Commands::Help,
+        "wait" => Commands::Wait,
+        "quit" | "q" | "e" | "exit" => Commands::Quit,
+        "inv" | "inventory" => Commands::Inventory,
+        "f" | "forage" => Commands::Forage,
+        "g" | "gather" => Commands::Gather,
+        "build" => Commands::Build,
+        "near" | "nearby" | "n" => Commands::Nearby,
+        "ea" | "eat" => Commands::Eat,
+        "walk" | "w" => Commands::Walk,
+        _ => Commands::Unknown,
+    }
+}
+
+fn find_recipe(name: &str) -> Option<&'static Recipe> {
+    for recipe in RECIPES.iter() {
+        if name == recipe.recipe {
+            return Some(recipe);
+        }
+    }
+    None
+}
+
+impl Player {
+    fn deplete_hunger(&mut self, hungerIncrease: i32) {
+        self.hunger = (self.hunger + hungerIncrease).clamp(0, 100);
+    }
+
+    fn take_damage(&mut self, amount: i32) {
+        self.health = (self.health - amount).clamp(0, 100);
+    }
+
+    fn is_dead(&self) -> bool {
+        if self.state == "Dead".to_string() {
+            true
+        } else {
+            false
+        }
+    }
+
+    fn describe(&self) -> &str {
+        if self.health <= 0 {
+            "Dead"
+        } else if self.temperature <= 0 {
+            "Freezing to death"
+        } else if self.temperature >= 70 {
+            "In extreme heat"
+        } else if self.hunger >= 100 {
+            "Starving badly"
+        } else if self.hunger >= 60 {
+            "Hungry"
+        } else {
+            "Perfectly fine"
+        }
+    }
+
+    fn forage(&mut self) {
+        if self.is_dead() {
+            return;
+        }
+
+        let mut rng = rand::rng();
+        if rng.random_range(1..=10) <= 4 {
+            let amount = rng.random_range(1..=3);
+            self.inventory.food += amount;
+            println!("You foraged {} berries.", amount);
+        } else {
+            println!("You find nothing.");
+        }
+    }
+
+    fn gather(&mut self) {
+        if self.is_dead() {
+            return;
+        }
+
+        let mut rng = rand::rng();
+        if rng.random_range(1..=10) <= 7 {
+            let amount = rng.random_range(1..=5);
+            self.inventory.wood += amount;
+            println!("You foraged {} sticks.", amount);
+        } else {
+            println!("You find nothing.");
+        }
+    }
+
+    fn eat(&mut self, amount: i32) {
+        if self.is_dead() {
+            return;
+        }
+
+        if amount > 0 && self.hunger > 5 && self.inventory.food >= amount {
+            self.inventory.food -= amount;
+            self.hunger = (self.hunger - amount * 2).clamp(0, 100);
+            self.health = (self.health + amount).clamp(0, 100);
+        } else {
+            println!("You do not have food or not hungry or you are asking for too much..");
+        }
+    }
+
+    fn build(&mut self, recipe_type: &str) {
+        match find_recipe(recipe_type) {
+            Some(recipe) => {
+                if self.inventory.wood >= recipe.wood {
+                    println!("Built: {}", recipe.recipe);
+                    println!("And it will survive until {} ticks", recipe.durability);
+                    self.nearby.push(Recipe {
+                        recipe: recipe.recipe,
+                        wood: recipe.wood,
+                        durability: recipe.durability,
+                    });
+                    self.inventory.wood -= recipe.wood;
+                } else {
+                    println!("You don't have enough wood");
+                }
+            }
+
+            None => {
+                println!("Not found, Buildables are: Campfire, House, Bed");
+            }
+        }
+    }
+}
+
+fn in_time(plr: &mut Player) {
+    let mut time = GAME_TIME.lock().unwrap();
+
+    time.hour += 1;
+
+    if time.hour >= 24 {
+        time.hour = 0;
+        time.day += 1;
+    }
+
+    if time.hour <= 6 {
+        plr.temperature -= 5;
+    }
+
+    if time.hour > 12 {
+        plr.temperature += 2;
+    }
+
+    println!("Current day: {}\nCurrent hour: {}", time.day, time.hour);
+}
+
+fn simulate(plr: &mut Player) {
+    if plr.is_dead() {
+        println!("You're dead");
+        return;
+    }
+
+    if plr.hunger >= 100 {
+        plr.take_damage(5);
+    }
+
+    if plr.temperature <= 0 {
+        plr.take_damage(7);
+    }
+
+    if plr.temperature >= 70 {
+        plr.take_damage(10);
+    }
+
+    plr.deplete_hunger(1);
+
+    in_time(plr);
+
+    for near in &mut plr.nearby {
+        if near.recipe == "campfire" {
+            plr.temperature += 5;
+        }
+        near.durability -= 1;
+    }
+
+    plr.nearby.retain(|near| near.durability > 0);
+
+    plr.state = plr.describe().to_string();
+}
+
+fn main() {
+    let mut plr = Player {
+        health: 100,
+        hunger: 0,
+        state: String::from("Perfectly fine"),
+        temperature: 37,
+        inventory: GInventory { wood: 0, food: 0 },
+        nearby: Vec::new(),
+        coins: 100,
+        village: None,
+    };
+
+    Command::new("clear")
+        .status()
+        .expect("Failed to process the clear command");
+
+    loop {
+        println!(
+            "Player Information: \nHealth: {}, Hunger: {}, State: {}, Body Temperature: {}",
+            plr.health, plr.hunger, plr.state, plr.temperature
+        );
+        println!(
+            "Amount of resources you have - Wood: {}, Food: {}",
+            plr.inventory.wood, plr.inventory.food
+        );
+
+        println!("Action > ");
+
+        let mut input = String::new();
+
+        io::stdin().read_line(&mut input).unwrap();
+
+        simulate(&mut plr);
+
+        match parse_commands(input.trim()) {
+            Commands::Help => println!("Available Commands: status, q/quit/e/exit"),
+            Commands::Wait => {
+                println!("You wait for a bit...");
+
+                for _ in 0..10 {
+                    simulate(&mut plr);
+                    if plr.is_dead() {
+                        println!("You're dead");
+                        break;
+                    }
+                }
+                if plr.is_dead() {
+                    break;
+                }
+            }
+            Commands::Quit => break,
+            Commands::Inventory => {
+                println!(
+                    "1. Food: {}, 2. Wood: {}",
+                    plr.inventory.food, plr.inventory.wood
+                );
+            }
+            Commands::Forage => {
+                plr.forage();
+            }
+            Commands::Gather => {
+                plr.gather();
+            }
+            Commands::Build => {
+                println!("What do you want to build? > ");
+
+                let mut response = String::new();
+
+                io::stdin().read_line(&mut response).unwrap();
+
+                plr.build(response.trim().to_lowercase().as_str());
+            }
+            Commands::Nearby => {
+                if !plr.nearby.is_empty() {
+                    println!("Everything you built: ");
+                    for near in &plr.nearby {
+                        println!("Name: {}\nDurability: {}", near.recipe, near.durability);
+                    }
+                } else {
+                    println!("You don't have any placeables built, Maybe use the command build?");
+                }
+            }
+            Commands::Eat => {
+                println!("How much are you asking? > ");
+
+                let mut response = String::new();
+
+                io::stdin().read_line(&mut response).unwrap();
+
+                match response.trim().parse::<i32>() {
+                    Ok(amount) => plr.eat(amount),
+                    Err(_) => {
+                        println!("That is not a number!");
+                    }
+                }
+            }
+            Commands::Walk => {}
+            Commands::Unknown => println!("Unknown Command"),
+        }
+    }
+}
