@@ -84,13 +84,13 @@ fn parse_commands(input: &str) -> Commands {
     match input {
         "help" => Commands::Help,
         "wait" => Commands::Wait,
-        "quit" | "q" | "e" | "exit" => Commands::Quit,
+        "quit" | "q" | "ex" | "exit" => Commands::Quit,
         "inv" | "inventory" => Commands::Inventory,
         "f" | "forage" => Commands::Forage,
         "g" | "gather" => Commands::Gather,
         "build" => Commands::Build,
         "near" | "nearby" | "n" => Commands::Nearby,
-        "ea" | "eat" => Commands::Eat,
+        "e" | "eat" => Commands::Eat,
         "walk" | "w" => Commands::Walk,
         _ => Commands::Unknown,
     }
@@ -103,6 +103,24 @@ fn find_recipe(name: &str) -> Option<&'static Recipe> {
         }
     }
     None
+}
+
+impl Village {
+    fn new(n: &str) -> Option<Village> {
+        if n.is_empty() {
+            println!("You have to pass a name first.");
+            return None;
+        }
+        let mut v = Village {
+            name: n.to_string(),
+            offers: Vec::new(),
+        }
+
+        v.offers.push(Offers { item: Item::Food, buy_price: 3, sell_price: 1 });
+        v.offers.push(Offers { item: Item::Wood, buy_price: 2, sell_price: 1 });
+
+        return Some(v);
+    }
 }
 
 impl Player {
@@ -279,8 +297,8 @@ fn main() {
 
     loop {
         println!(
-            "Player Information: \nHealth: {}, Hunger: {}, State: {}, Body Temperature: {}",
-            plr.health, plr.hunger, plr.state, plr.temperature
+            "Player Information: \nHealth: {}, Hunger: {}, State: {}, Body Temperature: {}, Coins: {}",
+            plr.health, plr.hunger, plr.state, plr.temperature, plr.coins
         );
         println!(
             "Amount of resources you have - Wood: {}, Food: {}",
