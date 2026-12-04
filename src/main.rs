@@ -80,6 +80,7 @@ enum Commands {
     Nearby,
     Walk,
     Sell,
+    Buy,
     Unknown,
 }
 
@@ -96,6 +97,7 @@ fn parse_commands(input: &str) -> Commands {
         "e" | "eat" => Commands::Eat,
         "walk" | "w" => Commands::Walk,
         "sell" | "s" => Commands::Sell,
+        "buy" | "b" => Commands::Buy,
         _ => Commands::Unknown,
     }
 }
@@ -341,6 +343,55 @@ impl Player {
             }
         }
     }
+
+    fn buy(&mut self, item: &str, amount: i32) {
+        match &self.village {
+            Some(v) => {
+                let target_item = parse_items(item);
+
+                if amount <= 0 {
+                    println!("You cannot buy 0 or negatives");
+                } else {
+                    if target_item == Item::Food {
+                        let food = v.find_item(&target_item).unwrap();
+
+                        if self.coins < food.buy_price {
+                            println!("You don't have enough to buy");
+                        } else {
+                            self.inventory.food += amount;
+                            self.coins -= food.sell_price * amount;
+                            println!(
+                                "The village accepted the deal and you got {} of {}.",
+                                food.buy_price * amount,
+                                translate_items(&food.item)
+                            )
+                        }
+                    }
+
+                    if target_item == Item::Wood {
+                        let wood = v.find_item(&target_item).unwrap();
+
+                        if self.coins < wood.buy_price {
+                            println!("You don't have enough to buy");
+                        } else {
+                            self.inventory.wood += amount;
+                            self.coins -= wood.sell_price * amount;
+                            println!(
+                                "The village accepted the deal and you got {} of {}.",
+                                wood.buy_price * amount,
+                                translate_items(&wood.item)
+                            )
+                        }
+                    }
+                }
+            }
+
+            None => {
+                println!("You are currently not in a village");
+                return;
+            }
+        }
+    }
 }
 
 fn in_time(plr: &mut Player) {
@@ -545,6 +596,28 @@ fn main() {
 
                 match amount.trim().to_lowercase().parse::<i32>() {
                     Ok(a) => plr.sell(&item.trim().to_lowercase(), a),
+                    Err(_) => {
+                        println!("This is not a number or a valid type.");
+                    }
+                }
+            }
+            Commands::Buy => {
+                let mut item = String::new();
+                let mut amount = String::new();
+
+                plr.get_offers();
+
+                println!("Types: wood, food");
+                println!("What type of item are you buying? > ");
+
+                io::stdin().read_line(&mut item).unwrap();
+
+                println!("Alright, now how much of the item do you wish to buy? > ");
+
+                io::stdin().read_line(&mut amount).unwrap();
+
+                match amount.trim().to_lowercase().parse::<i32>() {
+                    Ok(a) => plr.buy(&item.trim().to_lowercase(), a),
                     Err(_) => {
                         println!("This is not a number or a valid type.");
                     }
