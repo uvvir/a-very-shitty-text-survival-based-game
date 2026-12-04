@@ -137,6 +137,7 @@ impl Village {
             buy_price: 3,
             sell_price: 1,
         });
+
         v.offers.push(Offers {
             item: Item::Wood,
             buy_price: 2,
@@ -157,10 +158,6 @@ impl Village {
 }
 
 impl Player {
-    fn is_in_village(&self) -> Option<&Village> {
-        self.village.as_ref()
-    }
-
     fn deplete_hunger(&mut self, hungerIncrease: i32) {
         self.hunger = (self.hunger + hungerIncrease).clamp(0, 100);
     }
@@ -174,6 +171,24 @@ impl Player {
             true
         } else {
             false
+        }
+    }
+
+    fn get_offers(&self) {
+        match &self.village {
+            Some(v) => {
+                for offer in &v.offers {
+                    println!(
+                        "Type: {}\nHow much they are willing to buy: {}\nHow much they are willing to sell it: {}",
+                        translate_items(&offer.item),
+                        offer.sell_price,
+                        offer.buy_price
+                    );
+                }
+            }
+            None => {
+                println!("Couldn't find a village you are in.");
+            }
         }
     }
 
@@ -278,46 +293,51 @@ impl Player {
         }
     }
 
-    fn sell(&mut self, item: &str, amount: i32, v: &Village) {
-        let target_item = parse_items(item);
+    fn sell(&mut self, item: &str, amount: i32) {
+        match &self.village {
+            Some(v) => {
+                let target_item = parse_items(item);
 
-        if amount <= 0 {
-            println!("You cannot sell 0 or negatives");
-        } else {
-            if target_item == Item::Food {
-                let Some(food) = v.find_item(&target_item) else {
-                    return;
-                };
-
-                if self.inventory.food < amount {
-                    println!("You don't have enough to sell");
+                if amount <= 0 {
+                    println!("You cannot sell 0 or negatives");
                 } else {
-                    self.inventory.food -= amount;
-                    self.coins += food.sell_price * amount;
-                    println!(
-                        "The village accepted the deal and you got {}.",
-                        food.sell_price * amount
-                    );
+                    if target_item == Item::Food {
+                        let food = v.find_item(&target_item).unwrap();
+
+                        if self.inventory.food < amount {
+                            println!("You don't have enough to sell");
+                        } else {
+                            self.inventory.food -= amount;
+                            self.coins += food.sell_price * amount;
+                            println!(
+                                "The village accepted the deal and you got {}.",
+                                food.sell_price * amount
+                            )
+                        }
+                    }
+
+                    if target_item == Item::Wood {
+                        let wood = v.find_item(&target_item).unwrap();
+
+                        if self.inventory.wood < amount {
+                            println!("You don't have enough to sell");
+                            return;
+                        } else {
+                            self.inventory.wood -= amount;
+                            self.coins += wood.sell_price * amount;
+
+                            println!(
+                                "The village accepted the deal and you got {}.",
+                                wood.sell_price * amount
+                            );
+                        }
+                    }
                 }
             }
 
-            if target_item == Item::Wood {
-                let Some(wood) = v.find_item(&target_item) else {
-                    return;
-                };
-
-                if self.inventory.wood < amount {
-                    println!("You don't have enough to sell");
-                    return;
-                } else {
-                    self.inventory.wood -= amount;
-                    self.coins += wood.sell_price * amount;
-
-                    println!(
-                        "The village accepted the deal and you got {}.",
-                        wood.sell_price * amount
-                    );
-                }
+            None => {
+                println!("You are currently not in a village");
+                return;
             }
         }
     }
@@ -512,35 +532,21 @@ fn main() {
                 let mut item = String::new();
                 let mut amount = String::new();
 
-                match &mut plr.village {
-                    Some(v) => {
-                        for offer in &v.offers {
-                            println!(
-                                "Type: {}\nHow much they are willing to buy: {}\nHow much they are willing to sell it: {}",
-                                translate_items(&offer.item),
-                                offer.sell_price,
-                                offer.buy_price
-                            );
-                        }
+                plr.get_offers();
 
-                        println!("Types: wood, food");
-                        println!("What type of item are you selling? > ");
+                println!("Types: wood, food");
+                println!("What type of item are you selling? > ");
 
-                        io::stdin().read_line(&mut item).unwrap();
+                io::stdin().read_line(&mut item).unwrap();
 
-                        println!("Alright, now how much of the item do you wish to sell? > ");
+                println!("Alright, now how much of the item do you wish to sell? > ");
 
-                        io::stdin().read_line(&mut amount).unwrap();
+                io::stdin().read_line(&mut amount).unwrap();
 
-                        match amount.trim().to_lowercase().parse::<i32>() {
-                            Ok(a) => plr.sell(&item.trim().to_lowercase(), a, v),
-                            Err(_) => {
-                                println!("This is not a number or a valid type.");
-                            }
-                        }
-                    }
-                    None => {
-                        println!("Not in a village! use the walk command to find a village");
+                match amount.trim().to_lowercase().parse::<i32>() {
+                    Ok(a) => plr.sell(&item.trim().to_lowercase(), a),
+                    Err(_) => {
+                        println!("This is not a number or a valid type.");
                     }
                 }
             }
