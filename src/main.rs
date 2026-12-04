@@ -1,5 +1,5 @@
 use rand::RngExt;
-use std::io;
+use std::io::{self};
 use std::process::Command;
 use std::sync::Mutex;
 
@@ -26,9 +26,11 @@ struct Player {
     village: Option<Village>,
 }
 
+#[derive(PartialEq, Eq)]
 enum Item {
     Wood,
     Food,
+    Nothing,
 }
 
 struct Offers {
@@ -77,6 +79,7 @@ enum Commands {
     Build,
     Nearby,
     Walk,
+    Sell,
     Unknown,
 }
 
@@ -92,16 +95,26 @@ fn parse_commands(input: &str) -> Commands {
         "near" | "nearby" | "n" => Commands::Nearby,
         "e" | "eat" => Commands::Eat,
         "walk" | "w" => Commands::Walk,
+        "sell" | "s" => Commands::Sell,
         _ => Commands::Unknown,
     }
 }
 
-//fn parse_items(input: &str) -> Item {
-//    match input {
-//        "wood" => Item::Wood,
-//        "food" => Item::Food,
-//    }
-//}
+fn parse_items(input: &str) -> Item {
+    match input {
+        "wood" => Item::Wood,
+        "food" => Item::Food,
+        _ => Item::Nothing,
+    }
+}
+
+fn translate_items(item: &Item) -> &str {
+    match item {
+        Item::Food => "food",
+        Item::Wood => "wood",
+        Item::Nothing => "unknown",
+    }
+}
 
 fn find_recipe(name: &str) -> Option<&'static Recipe> {
     for recipe in RECIPES.iter() {
@@ -132,9 +145,22 @@ impl Village {
 
         return v;
     }
+
+    fn find_item(&self, item: &Item) -> Option<&Offers> {
+        for i in self.offers.iter() {
+            if i.item == *item {
+                return Some(i);
+            }
+        }
+        None
+    }
 }
 
 impl Player {
+    fn is_in_village(&self) -> Option<&Village> {
+        self.village.as_ref()
+    }
+
     fn deplete_hunger(&mut self, hungerIncrease: i32) {
         self.hunger = (self.hunger + hungerIncrease).clamp(0, 100);
     }
@@ -251,6 +277,50 @@ impl Player {
             }
         }
     }
+
+    fn sell(&mut self, item: &str, amount: i32, v: &Village) {
+        let target_item = parse_items(item);
+
+        if amount <= 0 {
+            println!("You cannot sell 0 or negatives");
+        } else {
+            if target_item == Item::Food {
+                let Some(food) = v.find_item(&target_item) else {
+                    return;
+                };
+
+                if self.inventory.food < amount {
+                    println!("You don't have enough to sell");
+                } else {
+                    self.inventory.food -= amount;
+                    self.coins += food.sell_price * amount;
+                    println!(
+                        "The village accepted the deal and you got {}.",
+                        food.sell_price * amount
+                    );
+                }
+            }
+
+            if target_item == Item::Wood {
+                let Some(wood) = v.find_item(&target_item) else {
+                    return;
+                };
+
+                if self.inventory.wood < amount {
+                    println!("You don't have enough to sell");
+                    return;
+                } else {
+                    self.inventory.wood -= amount;
+                    self.coins += wood.sell_price * amount;
+
+                    println!(
+                        "The village accepted the deal and you got {}.",
+                        wood.sell_price * amount
+                    );
+                }
+            }
+        }
+    }
 }
 
 fn in_time(plr: &mut Player) {
@@ -270,8 +340,6 @@ fn in_time(plr: &mut Player) {
     if time.hour > 12 {
         plr.temperature += 2;
     }
-
-    println!("Current day: {}\nCurrent hour: {}", time.day, time.hour);
 }
 
 fn simulate(plr: &mut Player) {
@@ -292,6 +360,13 @@ fn simulate(plr: &mut Player) {
         plr.take_damage(10);
     }
 
+    match &plr.village {
+        Some(_) => {
+            plr.temperature += 1;
+        }
+        None => {}
+    }
+
     plr.deplete_hunger(1);
 
     in_time(plr);
@@ -306,6 +381,11 @@ fn simulate(plr: &mut Player) {
     plr.nearby.retain(|near| near.durability > 0);
 
     plr.state = plr.describe().to_string();
+}
+
+fn get_time() -> (i32, i32) {
+    let time = GAME_TIME.lock().unwrap();
+    (time.hour, time.day)
 }
 
 fn main() {
@@ -325,9 +405,12 @@ fn main() {
         .expect("Failed to process the clear command");
 
     loop {
+        let (hour, day) = get_time();
+
         if plr.is_dead() {
             break;
         }
+
         println!(
             "Player Information: \nHealth: {}, Hunger: {}, State: {}, Body Temperature: {}, Coins: {}",
             plr.health, plr.hunger, plr.state, plr.temperature, plr.coins
@@ -347,6 +430,7 @@ fn main() {
             "Amount of resources you have - Wood: {}, Food: {}",
             plr.inventory.wood, plr.inventory.food
         );
+        println!("Current day: {}\nCurrent hour: {}", day, hour);
 
         println!("Action > ");
 
@@ -422,6 +506,42 @@ fn main() {
                 plr.walk();
                 for _ in 1..7 {
                     simulate(&mut plr);
+                }
+            }
+            Commands::Sell => {
+                let mut item = String::new();
+                let mut amount = String::new();
+
+                match &mut plr.village {
+                    Some(v) => {
+                        for offer in &v.offers {
+                            println!(
+                                "Type: {}\nHow much they are willing to buy: {}\nHow much they are willing to sell it: {}",
+                                translate_items(&offer.item),
+                                offer.sell_price,
+                                offer.buy_price
+                            );
+                        }
+
+                        println!("Types: wood, food");
+                        println!("What type of item are you selling? > ");
+
+                        io::stdin().read_line(&mut item).unwrap();
+
+                        println!("Alright, now how much of the item do you wish to sell? > ");
+
+                        io::stdin().read_line(&mut amount).unwrap();
+
+                        match amount.trim().to_lowercase().parse::<i32>() {
+                            Ok(a) => plr.sell(&item.trim().to_lowercase(), a, v),
+                            Err(_) => {
+                                println!("This is not a number or a valid type.");
+                            }
+                        }
+                    }
+                    None => {
+                        println!("Not in a village! use the walk command to find a village");
+                    }
                 }
             }
             Commands::Unknown => println!("Unknown Command"),
