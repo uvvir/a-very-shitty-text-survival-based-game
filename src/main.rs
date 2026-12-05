@@ -134,16 +134,18 @@ impl Village {
             offers: Vec::new(),
         };
 
+        let mut rng = rand::rng();
+
         v.offers.push(Offers {
             item: Item::Food,
-            buy_price: 3,
-            sell_price: 1,
+            buy_price: rng.random_range(3..20),
+            sell_price: rng.random_range(1..5),
         });
 
         v.offers.push(Offers {
             item: Item::Wood,
-            buy_price: 2,
-            sell_price: 1,
+            buy_price: rng.random_range(1..10),
+            sell_price: rng.random_range(1..4),
         });
 
         return v;
@@ -300,8 +302,10 @@ impl Player {
             Some(v) => {
                 let target_item = parse_items(item);
 
-                if amount <= 0 {
-                    println!("You cannot sell 0 or negatives");
+                if amount <= 0 || target_item == Item::Nothing {
+                    println!(
+                        "You cannot buy 0 or negatives or the item type is simply not available."
+                    );
                 } else {
                     if target_item == Item::Food {
                         let food = v.find_item(&target_item).unwrap();
@@ -349,13 +353,15 @@ impl Player {
             Some(v) => {
                 let target_item = parse_items(item);
 
-                if amount <= 0 {
-                    println!("You cannot buy 0 or negatives");
+                if amount <= 0 || target_item == Item::Nothing {
+                    println!(
+                        "You cannot buy 0 or negatives or the item type is simply not available."
+                    );
                 } else {
                     if target_item == Item::Food {
                         let food = v.find_item(&target_item).unwrap();
 
-                        if self.coins < food.buy_price {
+                        if self.coins < food.buy_price * amount {
                             println!("You don't have enough to buy");
                         } else {
                             self.inventory.food += amount;
@@ -378,7 +384,7 @@ impl Player {
                             self.coins -= wood.sell_price * amount;
                             println!(
                                 "The village accepted the deal and you got {} of {}.",
-                                wood.buy_price * amount,
+                                amount,
                                 translate_items(&wood.item)
                             )
                         }
