@@ -365,10 +365,10 @@ impl Player {
                             println!("You don't have enough to buy");
                         } else {
                             self.inventory.food += amount;
-                            self.coins -= food.sell_price * amount;
+                            self.coins -= food.buy_price * amount;
                             println!(
                                 "The village accepted the deal and you got {} of {}.",
-                                food.buy_price * amount,
+                                amount,
                                 translate_items(&food.item)
                             )
                         }
@@ -377,11 +377,11 @@ impl Player {
                     if target_item == Item::Wood {
                         let wood = v.find_item(&target_item).unwrap();
 
-                        if self.coins < wood.buy_price {
+                        if self.coins < wood.buy_price * amount {
                             println!("You don't have enough to buy");
                         } else {
                             self.inventory.wood += amount;
-                            self.coins -= wood.sell_price * amount;
+                            self.coins -= wood.buy_price * amount;
                             println!(
                                 "The village accepted the deal and you got {} of {}.",
                                 amount,
