@@ -2,6 +2,7 @@ use rand::RngExt;
 use std::io::{self};
 use std::process::Command;
 use std::sync::Mutex;
+mod recipes;
 
 struct Time {
     day: i32,
@@ -21,7 +22,7 @@ struct Player {
     temperature: i32,
     state: String,
     inventory: GInventory,
-    nearby: Vec<Recipe>,
+    nearby: Vec<recipes::Recipe>,
     coins: i32,
     village: Option<Village>,
 }
@@ -43,30 +44,6 @@ struct Village {
     name: String,
     offers: Vec<Offers>,
 }
-
-struct Recipe {
-    recipe: &'static str,
-    wood: i32,
-    durability: i32,
-}
-
-static RECIPES: [Recipe; 3] = [
-    Recipe {
-        recipe: "campfire",
-        wood: 30,
-        durability: 8,
-    },
-    Recipe {
-        recipe: "house",
-        wood: 150,
-        durability: 500,
-    },
-    Recipe {
-        recipe: "bed",
-        wood: 50,
-        durability: 200,
-    },
-];
 
 enum Commands {
     Help,
@@ -116,15 +93,6 @@ fn translate_items(item: &Item) -> &str {
         Item::Wood => "wood",
         Item::Nothing => "unknown",
     }
-}
-
-fn find_recipe(name: &str) -> Option<&'static Recipe> {
-    for recipe in RECIPES.iter() {
-        if name == recipe.recipe {
-            return Some(recipe);
-        }
-    }
-    None
 }
 
 impl Village {
@@ -275,12 +243,12 @@ impl Player {
     }
 
     fn build(&mut self, recipe_type: &str) {
-        match find_recipe(recipe_type) {
+        match recipes::find_recipe(recipe_type) {
             Some(recipe) => {
                 if self.inventory.wood >= recipe.wood {
                     println!("Built: {}", recipe.recipe);
                     println!("And it will survive until {} ticks", recipe.durability);
-                    self.nearby.push(Recipe {
+                    self.nearby.push(recipes::Recipe {
                         recipe: recipe.recipe,
                         wood: recipe.wood,
                         durability: recipe.durability,
